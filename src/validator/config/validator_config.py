@@ -9,7 +9,8 @@ else:
 from pydantic import Field, model_validator, field_validator
 from pydantic_settings import SettingsConfigDict
 
-from redteam_core.config import BaseConfig, ENV_PREFIX_VALIDATOR, ENV_PREFIX
+from .base_config import BaseConfig
+from ..constants import ENV_PREFIX, ENV_PREFIX_VALIDATOR
 
 
 class ValidatorMainConfig(BaseConfig):

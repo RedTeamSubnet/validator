@@ -2,9 +2,8 @@ import threading
 import traceback
 
 import bittensor as bt
-from redteam_core.config import MainConfig
-
-from .config.validator import ValidatorMainConfig
+from .config.main_config import MainConfig
+from .config.validator_config import ValidatorMainConfig
 
 
 class BaseValidator:
