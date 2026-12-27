@@ -1,9 +1,9 @@
 import datetime as dt
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import Mock
 
 import numpy as np
-import pytest
 import pytest
 
 from src.validator._base import BaseValidator
@@ -15,13 +15,15 @@ UTC = dt.timezone.utc
 
 
 def make_validator(matrix, cached=None, n=3):
-    validator = object.__new__(Validator)
+    validator: Any = object.__new__(Validator)
     validator.config = SimpleNamespace(
         EPOCH_LENGTH=1200,
         SPEC_VERSION=20323,
         BITTENSOR=SimpleNamespace(SUBNET_NETUID=61),
     )
-    validator.metagraph = SimpleNamespace(neurons=[None] * n, n=n, uids=np.arange(n), block=1000)
+    validator.metagraph = SimpleNamespace(
+        neurons=[None] * n, n=n, uids=np.arange(n), block=1000
+    )
     validator.wallet = Mock()
     validator.uid = 9
     validator.subtensor = Mock()
@@ -122,7 +124,7 @@ def test_set_weights_ignores_uid_outside_metagraph():
 
 
 def test_runtime_runs_one_immediate_cycle_then_stops():
-    validator = object.__new__(BaseValidator)
+    validator: Any = object.__new__(BaseValidator)
     validator.should_exit = False
     validator.config = SimpleNamespace(EPOCH_LENGTH=1200)
     validator.run_cycle = Mock()

@@ -24,9 +24,7 @@ class ValidatorCache:
             if payload.get("version") != self.VERSION:
                 return None
             matrix_payload = payload["weight_matrix"]
-            dt.datetime.fromisoformat(
-                matrix_payload["saved_at"].replace("Z", "+00:00")
-            )
+            dt.datetime.fromisoformat(matrix_payload["saved_at"].replace("Z", "+00:00"))
             refreshed_at = dt.datetime.fromisoformat(
                 matrix_payload["refreshed_at"].replace("Z", "+00:00")
             )

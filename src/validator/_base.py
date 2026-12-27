@@ -24,8 +24,10 @@ class BaseValidator:
     def setup_logging(self) -> None:
         level_name = self.config.BITTENSOR.LOGGING_LEVEL.upper()
         # Python's logging has no TRACE level; map it to DEBUG.
-        level = logging.DEBUG if level_name in ("DEBUG", "TRACE") else getattr(
-            logging, level_name, logging.INFO
+        level = (
+            logging.DEBUG
+            if level_name in ("DEBUG", "TRACE")
+            else getattr(logging, level_name, logging.INFO)
         )
         logging.basicConfig(
             level=logging.INFO,

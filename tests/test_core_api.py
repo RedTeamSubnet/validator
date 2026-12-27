@@ -10,8 +10,16 @@ def test_fetch_weight_matrix_parses_endpoint_contract():
         return_value={
             "refreshed_at": "2026-10-05T22:45:11.003Z",
             "entries": [
-                {"uid": 0, "score": 0, "commit_results": [{"commit_result_id": "cr-0", "score": 0}]},
-                {"uid": 7, "score": 0.75, "commit_results": [{"commit_result_id": "cr-7", "score": 0.75}]},
+                {
+                    "uid": 0,
+                    "score": 0,
+                    "commit_results": [{"commit_result_id": "cr-0", "score": 0}],
+                },
+                {
+                    "uid": 7,
+                    "score": 0.75,
+                    "commit_results": [{"commit_result_id": "cr-7", "score": 0.75}],
+                },
             ],
         }
     )
