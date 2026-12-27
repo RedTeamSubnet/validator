@@ -2,7 +2,7 @@ import datetime as dt
 import json
 
 from src.validator.cache import ValidatorCache
-from src.validator.core_api import WeightMatrix
+from src.validator.core_api import MatrixRow, WeightMatrix
 
 
 UTC = dt.timezone.utc
@@ -12,7 +12,7 @@ def test_cache_persists_fresh_weight_matrix(tmp_path):
     now = dt.datetime(2026, 10, 5, 23, 0, tzinfo=UTC)
     matrix = WeightMatrix(
         refreshed_at=now - dt.timedelta(minutes=5),
-        entries={0: 0.0, 7: 0.75},
+        rows=(MatrixRow(0, "cr-0", 0.0), MatrixRow(7, "cr-7", 0.75)),
     )
     cache = ValidatorCache(str(tmp_path))
 
@@ -27,7 +27,7 @@ def test_cache_keeps_daily_matrix_without_age_expiry(tmp_path):
     cache.save_weight_matrix(
         WeightMatrix(
             refreshed_at=now - dt.timedelta(seconds=3601),
-            entries={7: 0.75},
+            rows=(MatrixRow(7, "cr-7", 0.75),),
         ),
         now,
     )

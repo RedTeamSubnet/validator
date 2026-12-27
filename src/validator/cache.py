@@ -7,11 +7,11 @@ import json
 from pathlib import Path
 from threading import Lock
 
-from .core_api import WeightMatrix
+from .core_api import MatrixRow, WeightMatrix
 
 
 class ValidatorCache:
-    VERSION = 3
+    VERSION = 4
 
     def __init__(self, directory: str) -> None:
         self._path = Path(directory).expanduser() / "validator-weight-cache.json"
@@ -34,10 +34,14 @@ class ValidatorCache:
                 return None
             matrix = WeightMatrix(
                 refreshed_at=refreshed_at.astimezone(dt.timezone.utc),
-                entries={
-                    int(row["uid"]): float(row["score"])
-                    for row in matrix_payload["entries"]
-                },
+                rows=tuple(
+                    MatrixRow(
+                        uid=int(row["uid"]),
+                        commit_result_id=str(row["commit_result_id"]),
+                        score=float(row["score"]),
+                    )
+                    for row in matrix_payload["rows"]
+                ),
             )
             return matrix
         except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError):
@@ -54,9 +58,15 @@ class ValidatorCache:
             "weight_matrix": {
                 "refreshed_at": matrix.refreshed_at.isoformat(),
                 "saved_at": saved_at.isoformat(),
-                "entries": [
-                    {"uid": uid, "score": score}
-                    for uid, score in sorted(matrix.entries.items())
+                "rows": [
+                    {
+                        "uid": row.uid,
+                        "commit_result_id": row.commit_result_id,
+                        "score": row.score,
+                    }
+                    for row in sorted(
+                        matrix.rows, key=lambda r: (r.uid, r.commit_result_id)
+                    )
                 ],
             },
         }

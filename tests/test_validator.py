@@ -1,12 +1,14 @@
 import datetime as dt
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 import numpy as np
+import pytest
+import pytest
 
 from src.validator._base import BaseValidator
 from src.validator._core import Validator
-from src.validator.core_api import WeightMatrix
+from src.validator.core_api import MatrixRow, WeightMatrix
 
 
 UTC = dt.timezone.utc
@@ -19,13 +21,15 @@ def make_validator(matrix, cached=None, n=3):
         SPEC_VERSION=20323,
         BITTENSOR=SimpleNamespace(SUBNET_NETUID=61),
     )
-    validator.metagraph = SimpleNamespace(n=n, uids=np.arange(n))
+    validator.metagraph = SimpleNamespace(neurons=[None] * n, n=n, uids=np.arange(n), block=1000)
     validator.wallet = Mock()
+    validator.uid = 9
     validator.subtensor = Mock()
-    validator.subtensor.set_weights.return_value = SimpleNamespace(
+    validator.subtensor.execute.return_value = SimpleNamespace(
         success=True, message="included"
     )
     validator.core_api_client = Mock()
+    validator.core_api_client.get_neuron_id.return_value = "neu-validator"
     if isinstance(matrix, Exception):
         validator.core_api_client.fetch_weight_matrix.side_effect = matrix
     else:
@@ -35,73 +39,80 @@ def make_validator(matrix, cached=None, n=3):
     return validator
 
 
-def test_set_weights_uses_global_api_matrix_and_waits_for_inclusion():
-    now = dt.datetime.now(UTC)
-    matrix = WeightMatrix(refreshed_at=now, entries={0: 0, 1: 0.25, 2: 0.75})
+def test_set_weights_submits_normalized_weights_and_posts_commit_results():
+    matrix = WeightMatrix(
+        refreshed_at=dt.datetime.now(UTC),
+        rows=(MatrixRow(1, "cr-1", 0.25), MatrixRow(2, "cr-2", 0.75)),
+    )
     validator = make_validator(matrix)
 
-    with patch(
-        "src.validator._core.bt.utils.weight_utils.process_weights_for_netuid",
-        return_value=(np.array([1, 2]), np.array([0.25, 0.75])),
-    ), patch(
-        "src.validator._core.bt.utils.weight_utils.convert_weights_and_uids_for_emit",
-        return_value=([1, 2], [16384, 49151]),
-    ):
-        validator.set_weights()
+    validator.set_weights()
 
-    kwargs = validator.subtensor.set_weights.call_args.kwargs
-    assert kwargs["uids"] == [1, 2]
-    assert kwargs["weights"] == [16384, 49151]
-    assert kwargs["wait_for_inclusion"] is True
-    assert kwargs["wait_for_finalization"] is False
-    assert kwargs["mechid"] == 0
+    intent = validator.subtensor.execute.call_args.args[0]
+    assert intent.uids == [1, 2]
+    assert intent.weights == pytest.approx([0.25, 0.75])
+    assert intent.mechid == 0
+    assert intent.version_key == 20323
     validator.cache.save_weight_matrix.assert_called_once()
+
+    posted = validator.core_api_client.post_weight_set.call_args.kwargs
+    assert posted["validator_id"] == "neu-validator"
+    assert posted["validator_uid"] == 9
+    assert posted["weight_set_ref"] == 1000
+    assert posted["uids"] == [1, 2]
+    assert posted["validated_scores"] == pytest.approx([0.25, 0.75])
+    assert [i["commit_result_id"] for i in posted["items"]] == ["cr-1", "cr-2"]
+
+
+def test_commit_results_split_a_uid_weight_across_its_rows():
+    matrix = WeightMatrix(
+        refreshed_at=dt.datetime.now(UTC),
+        rows=(
+            MatrixRow(1, "cr-a", 0.25),
+            MatrixRow(1, "cr-b", 0.75),
+            MatrixRow(2, "cr-c", 1.0),
+        ),
+    )
+    validator = make_validator(matrix)
+
+    validator.set_weights()
+
+    posted = validator.core_api_client.post_weight_set.call_args.kwargs
+    weights = {i["commit_result_id"]: i["weight"] for i in posted["items"]}
+    # UID 1 and UID 2 each have total score 1.0, so each gets 0.5 on chain.
+    assert weights == pytest.approx({"cr-a": 0.125, "cr-b": 0.375, "cr-c": 0.5})
 
 
 def test_set_weights_uses_fresh_cache_when_api_fails():
     cached = WeightMatrix(
         refreshed_at=dt.datetime.now(UTC) - dt.timedelta(minutes=10),
-        entries={1: 1.0},
+        rows=(MatrixRow(1, "cr-1", 1.0),),
     )
     validator = make_validator(RuntimeError("offline"), cached=cached)
 
-    with patch(
-        "src.validator._core.bt.utils.weight_utils.process_weights_for_netuid",
-        return_value=(np.array([1]), np.array([1.0])),
-    ), patch(
-        "src.validator._core.bt.utils.weight_utils.convert_weights_and_uids_for_emit",
-        return_value=([1], [65535]),
-    ):
-        validator.set_weights()
+    validator.set_weights()
 
-    validator.subtensor.set_weights.assert_called_once()
+    validator.subtensor.execute.assert_called_once()
     validator.cache.save_weight_matrix.assert_not_called()
 
 
-def test_set_weights_processes_and_submits_all_zero_example():
+def test_set_weights_skips_when_no_positive_weights():
     matrix = WeightMatrix(
         refreshed_at=dt.datetime.now(UTC),
-        entries={0: 0.0},
+        rows=(MatrixRow(0, "cr-0", 0.0),),
     )
     validator = make_validator(matrix)
 
-    with patch(
-        "src.validator._core.bt.utils.weight_utils.process_weights_for_netuid",
-        return_value=(np.array([0, 1, 2]), np.array([1 / 3, 1 / 3, 1 / 3])),
-    ), patch(
-        "src.validator._core.bt.utils.weight_utils.convert_weights_and_uids_for_emit",
-        return_value=([0, 1, 2], [21845, 21845, 21845]),
-    ):
-        validator.set_weights()
+    validator.set_weights()
 
-    validator.subtensor.set_weights.assert_called_once()
-    validator.cache.save_weight_matrix.assert_called_once()
+    validator.subtensor.execute.assert_not_called()
+    validator.core_api_client.post_weight_set.assert_not_called()
 
 
 def test_set_weights_ignores_uid_outside_metagraph():
     matrix = WeightMatrix(
         refreshed_at=dt.datetime.now(UTC),
-        entries={1: 0.5, 99: 1.0},
+        rows=(MatrixRow(1, "cr-1", 0.5), MatrixRow(99, "cr-99", 1.0)),
     )
     validator = make_validator(matrix)
 

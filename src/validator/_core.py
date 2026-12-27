@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 from typing import Iterable
 
 import bittensor as bt
@@ -11,6 +12,8 @@ import numpy as np
 from ._base import BaseValidator
 from .cache import ValidatorCache
 from .core_api import CoreApiClient, WeightMatrix
+
+logger = logging.getLogger(__name__)
 
 
 class Validator(BaseValidator):
@@ -33,100 +36,115 @@ class Validator(BaseValidator):
         else:
             matrix = self.cache.load_weight_matrix()
             if matrix is None:
-                bt.logging.error("[WEIGHTS] No API or cached matrix; skipping")
+                logger.error("[WEIGHTS] No API or cached matrix; skipping")
                 return
             source = "cache"
         weights = self._build_weight_vector(matrix)
 
-        bt.logging.info(
+        logger.info(
             f"[WEIGHTS] Using {source} matrix "
             f"refreshed_at={matrix.refreshed_at.isoformat()} "
             f"entries={len(matrix.entries)} total={float(np.sum(weights)):.6f}"
         )
-        processed_uids, processed_weights = (
-            bt.utils.weight_utils.process_weights_for_netuid(
-                uids=self.metagraph.uids,
-                weights=weights,
-                netuid=self.config.BITTENSOR.SUBNET_NETUID,
-                subtensor=self.subtensor,
-                metagraph=self.metagraph,
-            )
-        )
-        if not np.any(np.asarray(processed_weights) > 0):
-            bt.logging.error(
-                "[WEIGHTS] Processing produced no positive weights; skipping"
-            )
+        # Keep only positive weights and normalize to proportions. The SDK's
+        # SetWeights intent conforms them further (clip, u16 quantization).
+        positive = np.flatnonzero(weights > 0)
+        if positive.size == 0:
+            logger.error("[WEIGHTS] No positive weights; skipping")
             return
+        processed_uids = positive.astype(np.int64)
+        raw_weights = weights[positive].astype(np.float64)
+        processed_weights = raw_weights / raw_weights.sum()
 
-        uint_uids, uint_weights = (
-            bt.utils.weight_utils.convert_weights_and_uids_for_emit(
-                uids=processed_uids,
-                weights=processed_weights,
-            )
-        )
-        response = self.subtensor.set_weights(
-            wallet=self.wallet,
-            uids=uint_uids,
-            weights=uint_weights,
-            netuid=self.config.BITTENSOR.SUBNET_NETUID,
-            version_key=self.config.SPEC_VERSION,
-            mechid=0,
-            wait_for_inclusion=True,
-            wait_for_finalization=False,
+        response = self.subtensor.execute(
+            bt.SetWeights(
+                netuid=self.config.BITTENSOR.SUBNET_NETUID,
+                uids=[int(uid) for uid in processed_uids],
+                weights=[float(w) for w in processed_weights],
+                mechid=0,
+                version_key=self.config.SPEC_VERSION,
+            ),
+            self.wallet,
         )
         if not response.success:
-            bt.logging.error(f"[WEIGHTS] Failed to set weights: {response.message}")
+            logger.error(f"[WEIGHTS] Failed to set weights: {response.message}")
             return
-        bt.logging.success("[WEIGHTS] Weights included on chain")
+        logger.info("[WEIGHTS] Weights included on chain")
 
-        self._post_commit_results(matrix, processed_uids, processed_weights)
+        self._post_weight_set(matrix, processed_uids, processed_weights)
 
     def _fetch_remote_matrix(self) -> WeightMatrix | None:
         try:
             return self.core_api_client.fetch_weight_matrix()
         except Exception:
-            bt.logging.exception("[WEIGHTS] Failed to fetch Core API matrix")
+            logger.exception("[WEIGHTS] Failed to fetch Core API matrix")
             return None
 
-    def _post_commit_results(
+    def _post_weight_set(
         self,
         matrix: WeightMatrix,
         processed_uids: np.ndarray,
         processed_weights: np.ndarray,
     ) -> None:
-        """Send the on-chain weights to the Core API as validator commit results."""
+        """POST the weight set that went on chain as one validator weight set.
+
+        Scores must be 0..1. If the largest UID score is above 1, all scores are
+        scaled by the same factor, so their ratios are kept.
+        """
         try:
             hotkey_address = self.wallet.hotkey.ss58_address
             validator_id = self.core_api_client.get_neuron_id(hotkey_address)
             if not validator_id:
-                bt.logging.warning(
+                logger.warning(
                     f"[WEIGHTS] Neuron not found for hotkey {hotkey_address}; "
-                    f"skipping commit results"
+                    f"skipping weight set"
                 )
                 return
-            entries = []
-            for uid, weight in zip(processed_uids, processed_weights):
-                uid_int = int(uid)
-                entries.append(
+
+            uid_weight = {
+                int(uid): float(weight)
+                for uid, weight in zip(processed_uids, processed_weights)
+            }
+            totals = matrix.entries
+            largest = max((totals.get(uid, 0.0) for uid in uid_weight), default=0.0)
+            scale = 1.0 / largest if largest > 1.0 else 1.0
+
+            uids = sorted(uid_weight)
+            validated_scores = [min(1.0, totals.get(uid, 0.0) * scale) for uid in uids]
+            weights = [uid_weight[uid] for uid in uids]
+
+            items = []
+            for row in matrix.rows:
+                total = totals.get(row.uid, 0.0)
+                if row.uid not in uid_weight or total <= 0:
+                    continue
+                items.append(
                     {
-                        "validated_score": float(matrix.entries.get(uid_int, 0.0)),
-                        "weights": float(weight),
-                        "meta": {"uid": uid_int},
+                        "commit_result_id": row.commit_result_id,
+                        "uid": row.uid,
+                        "validated_score": min(1.0, row.score * scale),
+                        "weight": uid_weight[row.uid] * row.score / total,
                     }
                 )
-            self.core_api_client.post_commit_results(
+
+            self.core_api_client.post_weight_set(
                 validator_id=validator_id,
+                weight_set_ref=int(self.metagraph.block),
+                uids=uids,
+                validated_scores=validated_scores,
+                weights=weights,
+                items=items,
                 validator_uid=self.uid,
-                entries=entries,
             )
-            bt.logging.success(
-                f"[WEIGHTS] Posted {len(entries)} commit results to Core API"
+            logger.info(
+                f"[WEIGHTS] Posted weight set with {len(uids)} UIDs and "
+                f"{len(items)} commit result items"
             )
         except Exception:
-            bt.logging.exception("[WEIGHTS] Failed to post commit results to Core API")
+            logger.exception("[WEIGHTS] Failed to post weight set to Core API")
 
     def _build_weight_vector(self, matrix: WeightMatrix) -> np.ndarray:
-        weights = np.zeros(int(self.metagraph.n), dtype=np.float32)
+        weights = np.zeros(len(self.metagraph.neurons), dtype=np.float32)
         stale_uids: list[int] = []
         for uid, score in matrix.entries.items():
             if uid >= len(weights):
@@ -134,7 +152,7 @@ class Validator(BaseValidator):
                 continue
             weights[uid] = score
         if stale_uids:
-            bt.logging.warning(
+            logger.warning(
                 "[WEIGHTS] Ignoring UIDs outside current metagraph: "
                 f"{self._compact_uids(stale_uids)}"
             )

@@ -3,17 +3,37 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 from dataclasses import dataclass
 from typing import Any
 
-import bittensor as bt
 import requests
+from bittensor.sp_core import Keypair
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class MatrixRow:
+    """One miner commit result's contribution to a UID's score."""
+
+    uid: int
+    commit_result_id: str
+    score: float
 
 
 @dataclass(frozen=True)
 class WeightMatrix:
     refreshed_at: dt.datetime
-    entries: dict[int, float]
+    rows: tuple[MatrixRow, ...]
+
+    @property
+    def entries(self) -> dict[int, float]:
+        """Total score per UID, summed across its commit results."""
+        totals: dict[int, float] = {}
+        for row in self.rows:
+            totals[row.uid] = totals.get(row.uid, 0.0) + row.score
+        return totals
 
     def age_seconds(self, now: dt.datetime | None = None) -> float:
         now = now or dt.datetime.now(dt.timezone.utc)
@@ -23,7 +43,7 @@ class WeightMatrix:
 class CoreApiClient:
     """Fetch the Core API's already-aggregated validator weight matrix."""
 
-    def __init__(self, base_url: str, hotkey: bt.Keypair, timeout: int = 30) -> None:
+    def __init__(self, base_url: str, hotkey: Keypair, timeout: int = 30) -> None:
         self.base_url = base_url.rstrip("/")
         self.hotkey = hotkey
         self.timeout = timeout
@@ -32,9 +52,15 @@ class CoreApiClient:
         payload = self._request("GET", "integration/validator/weight-matrix")
         return WeightMatrix(
             refreshed_at=self._parse_datetime(payload["refreshed_at"]),
-            entries={
-                int(row["uid"]): float(row["score"]) for row in payload["entries"]
-            },
+            rows=tuple(
+                MatrixRow(
+                    uid=int(entry["uid"]),
+                    commit_result_id=str(result["commit_result_id"]),
+                    score=float(result["score"]),
+                )
+                for entry in payload["entries"]
+                for result in entry.get("commit_results", [])
+            ),
         )
 
     def get_neuron_id(self, hotkey_address: str) -> str | None:
@@ -46,36 +72,40 @@ class CoreApiClient:
             return data[0]["id"]
         return None
 
-    def post_commit_results(
+    def post_weight_set(
         self,
         validator_id: str,
+        weight_set_ref: int,
+        uids: list[int],
+        validated_scores: list[float],
+        weights: list[float],
+        items: list[dict[str, Any]],
         validator_uid: int,
-        entries: list[dict[str, Any]],
-    ) -> list[dict[str, Any]]:
-        """POST a batch of validator commit results to the Core API.
+        meta: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """POST one validator weight set to the Core API.
 
-        Each entry in *entries* should contain at least:
-            - validated_score  (float)
-            - weights          (float)
-
-        Returns the list of created records from the API.
+        ``uids``, ``validated_scores`` and ``weights`` are aligned by index.
+        Each item has ``commit_result_id``, ``uid``, ``validated_score`` and ``weight``.
         """
-        results: list[dict[str, Any]] = []
-        for entry in entries:
-            payload = {
-                "validated_score": float(entry.get("validated_score", 0.0)),
-                "weights": float(entry.get("weights", 0.0)),
-                "validator_id": validator_id,
-                "meta": {
-                    "validator_uid": validator_uid,
-                    **(entry.get("meta") or {}),
-                },
-            }
-            if entry.get("note"):
-                payload["note"] = entry["note"]
-            created = self._request("POST", "validator-commit-results", json=payload)
-            results.append(created)
-        return results
+        payload = {
+            "validator_id": validator_id,
+            "weight_set_ref": int(weight_set_ref),
+            "uids": [int(uid) for uid in uids],
+            "validated_scores": [float(s) for s in validated_scores],
+            "weights": [float(w) for w in weights],
+            "items": [
+                {
+                    "commit_result_id": str(item["commit_result_id"]),
+                    "uid": int(item["uid"]),
+                    "validated_score": float(item["validated_score"]),
+                    "weight": float(item["weight"]),
+                }
+                for item in items
+            ],
+            "meta": {"validator_uid": int(validator_uid), **(meta or {})},
+        }
+        return self._request("POST", "validator-weight-sets", json=payload)
 
     @staticmethod
     def _parse_datetime(value: str) -> dt.datetime:
@@ -99,11 +129,11 @@ class CoreApiClient:
             timeout=self.timeout,
         )
         if not response.ok:
-            bt.logging.error(
+            logger.error(
                 f"[Core API] {method} {url} -> {response.status_code}: "
                 f"{response.text}"
             )
-        bt.logging.debug(
+        logger.debug(
             f"[Core API] {method} {url} -> {response.status_code}: {response.text}"
         )
         response.raise_for_status()
