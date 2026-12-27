@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.3.34-261226 (2026-12-27)
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+
+
+**Full Changelog**: https://github.com/RedTeamSubnet/validator/compare/v2.3.10-260525...v2.3.34-261226
+
 ## v2.3.33-261219 (2026-12-19)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
