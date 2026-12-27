@@ -14,7 +14,7 @@ from ..constants import ENV_PREFIX, ENV_PREFIX_VALIDATOR
 
 
 class ValidatorMainConfig(BaseConfig):
-    WALLET_DIR: str = Field(
+    WALLETS_DIR: str = Field(
         default="~/.bittensor/wallets", description="Directory where wallets are stored"
     )
     WALLET_NAME: str = Field(
@@ -32,13 +32,13 @@ class ValidatorMainConfig(BaseConfig):
         default="{data_dir}/cache", min_length=3, description="Cache directory path."
     )
 
-    @field_validator("WALLET_DIR")
+    @field_validator("WALLETS_DIR")
     @classmethod
-    def _check_wallet_dir(cls, val: str) -> str:
+    def _check_wallets_dir(cls, val: str) -> str:
 
-        _wallet_dir_env = f"{ENV_PREFIX}BTCLI_WALLET_DIR"
-        if _wallet_dir_env in os.environ:
-            val = os.getenv(_wallet_dir_env, "")
+        _wallets_dir_env = f"{ENV_PREFIX}BT_WALLETS_DIR"
+        if _wallets_dir_env in os.environ:
+            val = os.getenv(_wallets_dir_env, "")
 
         if "~" in val:
             val = os.path.expanduser(val)
