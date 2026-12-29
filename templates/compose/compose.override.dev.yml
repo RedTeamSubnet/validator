@@ -60,6 +60,7 @@ services:
       - "./volumes/storage/agent-validator/logs:${RT_VALIDATOR_LOGS_DIR:-/var/log/agent-validator}"
       - "./volumes/storage/agent-validator/data:${RT_VALIDATOR_DATA_DIR:-/var/lib/agent-validator}"
       - "./scripts/docker/docker-entrypoint.sh:/usr/local/bin/docker-entrypoint.sh"
+      - "./scripts/docker/legacy-env.sh:/usr/local/bin/legacy-env.sh"
       - "./src:/app/agent-validator"
       - "./volumes/.vscode-server:/home/rt-user/.vscode-server"
     # deploy:
