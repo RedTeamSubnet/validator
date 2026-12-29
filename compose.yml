@@ -7,7 +7,7 @@ services:
     environment:
       TERM: ${TERM:-xterm}
       TZ: ${TZ:-UTC}
-      RT_BTCLI_WALLET_DIR: "${RT_BTCLI_WALLET_DIR:?error}"
+      RT_BT_WALLETS_DIR: "${RT_BT_WALLETS_DIR:?error}"
       RT_VALIDATOR_WALLET_NAME: ${RT_VALIDATOR_WALLET_NAME:?error}
       RT_VALIDATOR_HOTKEY_NAME: ${RT_VALIDATOR_HOTKEY_NAME:?error}
     env_file:
@@ -20,7 +20,7 @@ services:
       - "wud.display.name=Agent Validator"
       - "wud.watch=true"
     volumes:
-      - "${RT_BTCLI_WALLET_DIR:?error}:${RT_BTCLI_WALLET_DIR:?error}"
+      - "${RT_BT_WALLETS_DIR:?error}:${RT_BT_WALLETS_DIR:?error}"
       - "./volumes/storage/agent-validator/logs:/var/log/agent-validator"
       - "./volumes/storage/agent-validator/data:/var/lib/agent-validator"
     network_mode: "host"

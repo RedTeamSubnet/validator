@@ -54,7 +54,7 @@ services:
     environment:
       RT_BT_SUBTENSOR_NETWORK: "ws://localhost:9944"
       RT_BTCLI_DATA_DIR: "${RT_BTCLI_DATA_DIR:-/var/lib/sidecar-btcli}"
-      RT_BTCLI_WALLET_DIR: "${RT_BTCLI_DATA_DIR:-/var/lib/sidecar-btcli}/wallets"
+      RT_BT_WALLETS_DIR: "${RT_BTCLI_DATA_DIR:-/var/lib/sidecar-btcli}/wallets"
     volumes: !override
       - "./volumes/storage/sidecar-btcli/data:${RT_BTCLI_DATA_DIR:-/var/lib/sidecar-btcli}"
       - "./volumes/storage/agent-validator/logs:${RT_VALIDATOR_LOGS_DIR:-/var/log/agent-validator}"

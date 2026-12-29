@@ -33,7 +33,7 @@ class BaseValidator:
         self.wallet = bt.Wallet(
             name=self.validator_config.WALLET_NAME,
             hotkey=self.validator_config.HOTKEY_NAME,
-            path=self.validator_config.WALLETS_DIR,
+            path=self.config.BITTENSOR.WALLETS_DIR,
         )
         # Before the chain connection, so that its failures are reported too.
         if self.validator_config.LOG_SHIPPING_ENABLED:

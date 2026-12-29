@@ -6,17 +6,14 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import Self
 
-from pydantic import Field, model_validator, field_validator
+from pydantic import Field, model_validator
 from pydantic_settings import SettingsConfigDict
 
 from .base_config import BaseConfig
-from ..constants import ENV_PREFIX, ENV_PREFIX_VALIDATOR
+from ..constants import ENV_PREFIX_VALIDATOR
 
 
 class ValidatorMainConfig(BaseConfig):
-    WALLETS_DIR: str = Field(
-        default="~/.bittensor/wallets", description="Directory where wallets are stored"
-    )
     WALLET_NAME: str = Field(
         default="validator", description="Name of the wallet to use for validation"
     )
@@ -35,25 +32,6 @@ class ValidatorMainConfig(BaseConfig):
     LOG_SHIPPING_ENABLED: bool = Field(
         default=True, description="Send logs to the Core API."
     )
-
-    @field_validator("WALLETS_DIR")
-    @classmethod
-    def _check_wallets_dir(cls, val: str) -> str:
-
-        # compose.yml sets the BTCLI name; the BT name wins when both are set.
-        for _env_name in (
-            f"{ENV_PREFIX}BT_WALLETS_DIR",
-            f"{ENV_PREFIX}BTCLI_WALLET_DIR",
-        ):
-            _wallets_dir = os.getenv(_env_name)
-            if _wallets_dir:
-                val = _wallets_dir
-                break
-
-        if "~" in val:
-            val = os.path.expanduser(val)
-
-        return val
 
     @model_validator(mode="after")
     def _check_all(self) -> Self:

@@ -114,11 +114,12 @@ DEBUG=false
 
 ## -- Bittensor configs -- ##
 # RT_BT_SUBTENSOR_NETWORK="wss://entrypoint-finney.opentensor.ai:443"
+# RT_BT_LOGGING_LEVEL=INFO
 
 
 ## -- Subnet configs -- ##
 # ! WARNING: Do not use `~` character, it will not be expand properly! Use absolute path or ${HOME} instead:
-RT_BTCLI_WALLET_DIR="${HOME}/.bittensor/wallets" # !!! CHANGE THIS TO REAL WALLET DIRECTORY !!!
+RT_BT_WALLETS_DIR="${HOME}/.bittensor/wallets" # !!! CHANGE THIS TO REAL WALLET DIRECTORY !!!
 # RT_BT_SUBNET_NETUID=61
 
 
@@ -127,7 +128,13 @@ RT_VALIDATOR_WALLET_NAME="validator" # !!! CHANGE THIS TO REAL VALIDATOR WALLET 
 RT_VALIDATOR_HOTKEY_NAME="default" # !!! CHANGE THIS TO REAL VALIDATOR HOTKEY NAME !!!
 # RT_VALIDATOR_LOGS_DIR="/var/log/agent-validator"
 # RT_VALIDATOR_DATA_DIR="/var/lib/agent-validator"
+# RT_VALIDATOR_CACHE_DIR="{data_dir}/cache"
+# RT_EPOCH_LENGTH=1200
+# RT_QUERY_TIMEOUT=60
 # RT_VALIDATOR_LOG_SHIPPING_ENABLED=true # Send logs to the RedTeam core API
+
+# REST core API, including /api/v1
+# RT_CORE_API_URL="https://api.theredteam.io"
 ```
 
 ### 📝 Logs

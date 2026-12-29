@@ -78,10 +78,10 @@ def test_validator_config_uses_validator_prefix(clean_env, tmp_path):
     assert config.HOTKEY_NAME == "default"
 
 
-def test_wallets_dir_accepts_compose_env_name(clean_env, tmp_path):
-    clean_env.setenv("RT_VALIDATOR_DATA_DIR", str(tmp_path))
+def test_wallets_dir_prefers_new_env_name(clean_env):
+    # Deprecated name, still set in containers that were auto-updated.
     clean_env.setenv("RT_BTCLI_WALLET_DIR", "/wallets/btcli")
-    assert ValidatorMainConfig().WALLETS_DIR == "/wallets/btcli"
+    assert MainConfig().BITTENSOR.WALLETS_DIR == "/wallets/btcli"
 
     clean_env.setenv("RT_BT_WALLETS_DIR", "/wallets/bt")
-    assert ValidatorMainConfig().WALLETS_DIR == "/wallets/bt"
+    assert MainConfig().BITTENSOR.WALLETS_DIR == "/wallets/bt"

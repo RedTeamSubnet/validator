@@ -19,14 +19,6 @@ fi
 ## --- Base --- ##
 
 
-_logging_param=""
-if [ "${RT_VALIDATOR_LOG_LEVEL:-}" = "debug" ]; then
-	_logging_param="--logging.debug"
-elif [ "${RT_VALIDATOR_LOG_LEVEL:-}" = "trace" ]; then
-	_logging_param="--logging.trace"
-fi
-
-
 ## --- Main --- ##
 main()
 {
