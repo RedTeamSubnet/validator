@@ -8,6 +8,7 @@ from pathlib import Path
 from threading import Lock
 
 from .core_api import MatrixRow, WeightMatrix
+from .logger import logger
 
 
 class ValidatorCache:
@@ -22,6 +23,10 @@ class ValidatorCache:
         try:
             payload = json.loads(self._path.read_text())
             if payload.get("version") != self.VERSION:
+                logger.warning(
+                    f"[CACHE] Ignoring {self._path}: version is "
+                    f"{payload.get('version')}, expected {self.VERSION}"
+                )
                 return None
             matrix_payload = payload["weight_matrix"]
             dt.datetime.fromisoformat(matrix_payload["saved_at"].replace("Z", "+00:00"))
@@ -29,7 +34,7 @@ class ValidatorCache:
                 matrix_payload["refreshed_at"].replace("Z", "+00:00")
             )
             if refreshed_at.tzinfo is None:
-                return None
+                raise ValueError("refreshed_at has no timezone")
             matrix = WeightMatrix(
                 refreshed_at=refreshed_at.astimezone(dt.timezone.utc),
                 rows=tuple(
@@ -42,7 +47,12 @@ class ValidatorCache:
                 ),
             )
             return matrix
-        except (KeyError, TypeError, ValueError, OSError, json.JSONDecodeError):
+        except FileNotFoundError:
+            return None
+        except (AttributeError, KeyError, TypeError, ValueError, OSError) as err:
+            logger.warning(
+                f"[CACHE] Cannot read {self._path}: {type(err).__name__}: {err}"
+            )
             return None
 
     def save_weight_matrix(

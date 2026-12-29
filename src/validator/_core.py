@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import datetime as dt
-import logging
 from collections.abc import Iterable
 
 import bittensor as bt
@@ -12,8 +11,7 @@ import numpy as np
 from ._base import BaseValidator
 from .cache import ValidatorCache
 from .core_api import CoreApiClient, WeightMatrix
-
-logger = logging.getLogger(__name__)
+from .logger import logger
 
 
 class Validator(BaseValidator):
@@ -69,7 +67,7 @@ class Validator(BaseValidator):
         if not response.success:
             logger.error(f"[WEIGHTS] Failed to set weights: {response.message}")
             return
-        logger.info("[WEIGHTS] Weights included on chain")
+        logger.success("[WEIGHTS] Weights included on chain")
 
         self._post_weight_set(matrix, processed_uids, processed_weights)
 
@@ -136,7 +134,7 @@ class Validator(BaseValidator):
                 items=items,
                 validator_uid=self.uid,
             )
-            logger.info(
+            logger.success(
                 f"[WEIGHTS] Posted weight set with {len(uids)} UIDs and "
                 f"{len(items)} commit result items"
             )

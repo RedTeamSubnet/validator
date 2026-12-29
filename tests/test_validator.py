@@ -134,5 +134,5 @@ def test_runtime_runs_one_immediate_cycle_then_stops():
     validator.run()
 
     validator.run_cycle.assert_called_once_with()
-    validator._stop_event.wait.assert_called_once_with(1200)
+    validator._stop_event.wait.assert_called_once_with(60.0)  # One heartbeat.
     assert validator.should_exit is True

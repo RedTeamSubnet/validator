@@ -32,13 +32,23 @@ class ValidatorMainConfig(BaseConfig):
         default="{data_dir}/cache", min_length=3, description="Cache directory path."
     )
 
+    LOG_SHIPPING_ENABLED: bool = Field(
+        default=True, description="Send logs to the Core API."
+    )
+
     @field_validator("WALLETS_DIR")
     @classmethod
     def _check_wallets_dir(cls, val: str) -> str:
 
-        _wallets_dir_env = f"{ENV_PREFIX}BT_WALLETS_DIR"
-        if _wallets_dir_env in os.environ:
-            val = os.getenv(_wallets_dir_env, "")
+        # compose.yml sets the BTCLI name; the BT name wins when both are set.
+        for _env_name in (
+            f"{ENV_PREFIX}BT_WALLETS_DIR",
+            f"{ENV_PREFIX}BTCLI_WALLET_DIR",
+        ):
+            _wallets_dir = os.getenv(_env_name)
+            if _wallets_dir:
+                val = _wallets_dir
+                break
 
         if "~" in val:
             val = os.path.expanduser(val)

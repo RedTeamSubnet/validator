@@ -1,12 +1,13 @@
-import logging
 import threading
-import traceback
+import time
 
 import bittensor as bt
 from .config.main_config import MainConfig
 from .config.validator_config import ValidatorMainConfig
+from .core_api import CoreApiClient
+from .logger import logger, setup_logging, start_sending
 
-logger = logging.getLogger(__name__)
+_HEARTBEAT_INTERVAL = 60.0
 
 
 class BaseValidator:
@@ -22,20 +23,7 @@ class BaseValidator:
         self.setup_bittensor_objects()
 
     def setup_logging(self) -> None:
-        level_name = self.config.BITTENSOR.LOGGING_LEVEL.upper()
-        # Python's logging has no TRACE level; map it to DEBUG.
-        level = (
-            logging.DEBUG
-            if level_name in ("DEBUG", "TRACE")
-            else getattr(logging, level_name, logging.INFO)
-        )
-        logging.basicConfig(
-            level=logging.INFO,
-            format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
-        )
-        # The SDK logs under the 'bittensor' namespace.
-        logging.getLogger("bittensor").setLevel(level)
-        logging.getLogger("validator").setLevel(level)
+        setup_logging(self.config.BITTENSOR.LOGGING_LEVEL)
         logger.info(
             f"Running validator for subnet {self.config.BITTENSOR.SUBNET_NETUID} "
             f"on network {self.config.BITTENSOR.SUBTENSOR_NETWORK}"
@@ -47,6 +35,13 @@ class BaseValidator:
             hotkey=self.validator_config.HOTKEY_NAME,
             path=self.validator_config.WALLETS_DIR,
         )
+        # Before the chain connection, so that its failures are reported too.
+        if self.validator_config.LOG_SHIPPING_ENABLED:
+            start_sending(
+                CoreApiClient(
+                    base_url=str(self.config.CORE_API_URL), hotkey=self.wallet.hotkey
+                )
+            )
         self.subtensor = bt.Subtensor(network=self.config.BITTENSOR.SUBTENSOR_NETWORK)
         self._fetch_metagraph()
         self._refresh_uid()
@@ -59,14 +54,23 @@ class BaseValidator:
                 try:
                     self.run_cycle()
                 except Exception:
-                    logger.error(f"Validator cycle failed: {traceback.format_exc()}")
-                if self._stop_event.wait(self.config.EPOCH_LENGTH):
+                    logger.exception("Validator cycle failed")
+                if self._wait_for_next_cycle():
                     break
         except KeyboardInterrupt:
             logger.info("Keyboard interrupt detected")
         finally:
             self.stop()
             logger.info("Validator stopped")
+
+    def _wait_for_next_cycle(self) -> bool:
+        """Wait one epoch with a heartbeat every minute. True means: stop."""
+        deadline = time.monotonic() + self.config.EPOCH_LENGTH
+        while (remaining := deadline - time.monotonic()) > 0:
+            logger.info(f"[HEARTBEAT] Next cycle in {remaining:.0f}s")
+            if self._stop_event.wait(min(_HEARTBEAT_INTERVAL, remaining)):
+                return True
+        return self._stop_event.is_set()
 
     def run_cycle(self) -> None:
         self.resync_metagraph()

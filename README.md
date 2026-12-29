@@ -127,7 +127,14 @@ RT_VALIDATOR_WALLET_NAME="validator" # !!! CHANGE THIS TO REAL VALIDATOR WALLET 
 RT_VALIDATOR_HOTKEY_NAME="default" # !!! CHANGE THIS TO REAL VALIDATOR HOTKEY NAME !!!
 # RT_VALIDATOR_LOGS_DIR="/var/log/agent-validator"
 # RT_VALIDATOR_DATA_DIR="/var/lib/agent-validator"
+# RT_VALIDATOR_LOG_SHIPPING_ENABLED=true # Send logs to the RedTeam core API
 ```
+
+### 📝 Logs
+
+Logs are printed to the console (`docker compose logs -f`). Logs of level `INFO` and above, plus a heartbeat every minute between cycles, are also sent to the RedTeam core API so the subnet team can spot problems. Your wallet keys are only used locally to sign in and are never sent.
+
+Sending runs in the background and does not affect weight setting. To turn it off, set `RT_VALIDATOR_LOG_SHIPPING_ENABLED=false`. To change the console log level, set `RT_BT_LOGGING_LEVEL`.
 
 ## 📚 Documentation
 

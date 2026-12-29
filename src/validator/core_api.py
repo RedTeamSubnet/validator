@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import datetime as dt
-import logging
+import time
 from dataclasses import dataclass
 from typing import Any
 
 import requests
 from bittensor.sp_core import Keypair
 
-logger = logging.getLogger(__name__)
+from .logger import logger
+
+_MAX_LOGGED_BODY = 2_000
 
 
 @dataclass(frozen=True)
@@ -47,6 +49,8 @@ class CoreApiClient:
         self.base_url = base_url.rstrip("/")
         self.hotkey = hotkey
         self.timeout = timeout
+        self._token: str | None = None
+        self._token_expires_at = 0.0
 
     def fetch_weight_matrix(self) -> WeightMatrix:
         payload = self._request("GET", "integration/validator/weight-matrix")
@@ -107,6 +111,19 @@ class CoreApiClient:
         }
         return self._request("POST", "validator-weight-sets", json=payload)
 
+    def post_logs(
+        self, validator_version: str, boot_id: str, logs: list[dict[str, Any]]
+    ) -> None:
+        self._request(
+            "POST",
+            "integration/validator/logs",
+            json={
+                "validator_version": validator_version,
+                "boot_id": boot_id,
+                "logs": logs,
+            },
+        )
+
     @staticmethod
     def _parse_datetime(value: str) -> dt.datetime:
         parsed = dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -128,19 +145,22 @@ class CoreApiClient:
             params=params,
             timeout=self.timeout,
         )
-        if not response.ok:
-            logger.error(
-                f"[Core API] {method} {url} -> {response.status_code}: "
-                f"{response.text}"
-            )
-        logger.debug(
-            f"[Core API] {method} {url} -> {response.status_code}: {response.text}"
+        logger.log(
+            "DEBUG" if response.ok else "ERROR",
+            f"[Core API] {method} {url} -> {response.status_code}: "
+            f"{response.text[:_MAX_LOGGED_BODY]}",
         )
+        if response.status_code in (401, 403):
+            self._token = None  # Sign in again on the next request.
         response.raise_for_status()
         payload = response.json()
         return payload.get("data", payload)
 
     def _access_token(self) -> str:
+        """Return the current token, signing in only when it is about to expire."""
+        if self._token is not None and time.monotonic() < self._token_expires_at:
+            return self._token
+
         address = self.hotkey.ss58_address
         challenge = requests.post(
             f"{self.base_url}/auth/wallet/challenge",
@@ -164,7 +184,9 @@ class CoreApiClient:
         verified.raise_for_status()
         verified_payload = verified.json()
         token_data = verified_payload.get("data", verified_payload)
-        return token_data["access_token"]
+        self._token_expires_at = time.monotonic() + token_data.get("expires_in", 0) - 60
+        self._token = token_data["access_token"]
+        return self._token
 
 
 __all__ = ["CoreApiClient", "WeightMatrix"]

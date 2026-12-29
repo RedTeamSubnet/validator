@@ -1,5 +1,6 @@
 bittensor==11.3.17
 pydantic-settings>=2.10.0,<3.0.0
+beans-logging==12.2.0
 python-dotenv>=1.0.0,<2.0.0
 numpy
 requests
