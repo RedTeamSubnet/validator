@@ -4,7 +4,6 @@ import json
 from src.validator.cache import ValidatorCache
 from src.validator.core_api import MatrixRow, WeightMatrix
 
-
 UTC = dt.timezone.utc
 
 

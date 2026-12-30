@@ -1,12 +1,14 @@
 import logging
 import threading
 import time
+from typing import cast
 from unittest.mock import Mock
 
 import pytest
 import requests
 
 from src.validator import logger as logger_module
+from src.validator.core_api import CoreApiClient
 from src.validator.logger import logger, setup_logging, start_sending, stop_sending
 
 
@@ -80,7 +82,7 @@ def test_sends_in_order_and_retries_without_loss():
     setup_logging("INFO")
     logger.info("before start")
     client = FakeClient(requests.ConnectionError("down"), http_error(500))
-    start_sending(client)
+    start_sending(cast(CoreApiClient, client))
     wait_for(lambda: client.sent)
     logger.info("Validator stopped")
     stop_sending()
@@ -93,7 +95,7 @@ def test_invalid_batch_is_dropped_so_later_logs_get_through():
     setup_logging("INFO")
     logger.info("poison")
     client = FakeClient(http_error(422))
-    start_sending(client)
+    start_sending(cast(CoreApiClient, client))
     wait_for(lambda: not client.errors)
     logger.info("healthy")
     wait_for(lambda: client.sent)

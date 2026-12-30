@@ -15,7 +15,7 @@ def server(monkeypatch):
     def reply(status, payload):
         response = requests.Response()
         response.status_code = status
-        response.json = lambda: payload
+        response.json = lambda **_kwargs: payload
         return response
 
     def post(url, **_kwargs):

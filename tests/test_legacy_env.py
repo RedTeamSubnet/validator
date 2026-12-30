@@ -1,6 +1,6 @@
 """Remove together with `scripts/docker/legacy-env.sh`."""
 
-import subprocess
+import subprocess  # nosec B404 - runs only the repo's own script
 from pathlib import Path
 
 import pytest
@@ -10,8 +10,8 @@ _SCRIPT = Path(__file__).parents[1] / "scripts" / "docker" / "legacy-env.sh"
 
 def _run(env: dict[str, str]) -> dict[str, str]:
     """Source the script like the entrypoint does; return the exported variables."""
-    result = subprocess.run(
-        ["bash", "-c", f"set -euo pipefail; source '{_SCRIPT}'; env"],
+    result = subprocess.run(  # nosec B603 - fixed command, no untrusted input
+        ["/bin/bash", "-c", f"set -euo pipefail; source '{_SCRIPT}'; env"],
         env={"PATH": "/usr/bin:/bin", **env},
         capture_output=True,
         text=True,

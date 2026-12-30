@@ -5,6 +5,7 @@ set -euo pipefail
 echo "[INFO]: Running '${RT_VALIDATOR_SLUG}' docker-entrypoint.sh..."
 
 
+# shellcheck source=scripts/docker/legacy-env.sh disable=SC1091
 source /usr/local/bin/legacy-env.sh # Old containers auto-updated by WUD, see the file for how to remove it
 
 _wallet_dir="${RT_BT_WALLETS_DIR:-${RT_BTCLI_DATA_DIR:-/var/lib/sidecar-btcli}/wallets}"

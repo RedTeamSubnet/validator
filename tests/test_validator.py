@@ -10,7 +10,6 @@ from src.validator._base import BaseValidator
 from src.validator._core import Validator
 from src.validator.core_api import MatrixRow, WeightMatrix
 
-
 UTC = dt.timezone.utc
 
 

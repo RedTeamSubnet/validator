@@ -45,7 +45,12 @@ class WeightMatrix:
 class CoreApiClient:
     """Fetch the Core API's already-aggregated validator weight matrix."""
 
-    def __init__(self, base_url: str, hotkey: Keypair, timeout: int = 30) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        hotkey: Keypair,  # pyright: ignore[reportInvalidTypeForm]  # alias of an untyped native class
+        timeout: int = 30,
+    ) -> None:
         self.base_url = base_url.rstrip("/")
         self.hotkey = hotkey
         self.timeout = timeout
@@ -185,8 +190,9 @@ class CoreApiClient:
         verified_payload = verified.json()
         token_data = verified_payload.get("data", verified_payload)
         self._token_expires_at = time.monotonic() + token_data.get("expires_in", 0) - 60
-        self._token = token_data["access_token"]
-        return self._token
+        token: str = token_data["access_token"]
+        self._token = token
+        return token
 
 
 __all__ = ["CoreApiClient", "WeightMatrix"]
