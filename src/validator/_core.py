@@ -3,15 +3,33 @@
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from typing import TypeVar
 
 import bittensor as bt
 import numpy as np
+import requests
 
 from ._base import BaseValidator
 from .cache import ValidatorCache
 from .core_api import CoreApiClient, WeightMatrix
 from .logger import logger
+
+T = TypeVar("T")
+
+# Seconds to wait before each repeated Core API request.
+_RETRY_DELAYS = (10.0, 30.0, 60.0)
+
+
+def _http_status(err: Exception) -> int | None:
+    response = getattr(err, "response", None)
+    return None if response is None else response.status_code
+
+
+def _is_retryable(err: requests.RequestException) -> bool:
+    """Whether the same request may succeed later. 401/403 cause a new sign-in."""
+    status = _http_status(err)
+    return status is None or status >= 500 or status in (401, 403, 408, 429)
 
 
 class Validator(BaseValidator):
@@ -30,7 +48,11 @@ class Validator(BaseValidator):
         remote = self._fetch_remote_matrix()
         if remote is not None:
             source, matrix = "api", remote
-            self.cache.save_weight_matrix(matrix, now)
+            try:
+                self.cache.save_weight_matrix(matrix, now)
+            except OSError:
+                # The cache is only a fallback: this matrix can still go on chain.
+                logger.exception("[CACHE] Failed to save the weight matrix")
         else:
             matrix = self.cache.load_weight_matrix()
             if matrix is None:
@@ -73,10 +95,27 @@ class Validator(BaseValidator):
 
     def _fetch_remote_matrix(self) -> WeightMatrix | None:
         try:
-            return self.core_api_client.fetch_weight_matrix()
+            return self._with_retries(
+                "Fetching the weight matrix", self.core_api_client.fetch_weight_matrix
+            )
         except Exception:
             logger.exception("[WEIGHTS] Failed to fetch Core API matrix")
             return None
+
+    def _with_retries(self, action: str, request: Callable[[], T]) -> T:
+        """Run a Core API request, repeating it after temporary failures."""
+        for delay in _RETRY_DELAYS:
+            try:
+                return request()
+            except requests.RequestException as err:
+                if not _is_retryable(err):
+                    raise
+                logger.warning(
+                    f"[Core API] {action} failed: {err}; retry in {delay:.0f}s"
+                )
+                if self._stop_event.wait(delay):
+                    raise
+        return request()
 
     def _post_weight_set(
         self,
@@ -91,7 +130,10 @@ class Validator(BaseValidator):
         """
         try:
             hotkey_address = self.wallet.hotkey.ss58_address
-            validator_id = self.core_api_client.get_neuron_id(hotkey_address)
+            validator_id = self._with_retries(
+                "Looking up the validator",
+                lambda: self.core_api_client.get_neuron_id(hotkey_address),
+            )
             if not validator_id:
                 logger.warning(
                     f"[WEIGHTS] Neuron not found for hotkey {hotkey_address}; "
@@ -125,15 +167,28 @@ class Validator(BaseValidator):
                     }
                 )
 
-            self.core_api_client.post_weight_set(
-                validator_id=validator_id,
-                weight_set_ref=int(self.metagraph.block),
-                uids=uids,
-                validated_scores=validated_scores,
-                weights=weights,
-                items=items,
-                validator_uid=self.uid,
-            )
+            attempts = 0
+
+            def post() -> None:
+                nonlocal attempts
+                attempts += 1
+                try:
+                    self.core_api_client.post_weight_set(
+                        validator_id=validator_id,
+                        weight_set_ref=int(self.metagraph.block),
+                        uids=uids,
+                        validated_scores=validated_scores,
+                        weights=weights,
+                        items=items,
+                        validator_uid=self.uid,
+                    )
+                except requests.HTTPError as err:
+                    # An earlier attempt was stored, but its reply got lost.
+                    if attempts == 1 or _http_status(err) != 409:
+                        raise
+                    logger.warning("[WEIGHTS] Core API already has this weight set")
+
+            self._with_retries("Posting the weight set", post)
             logger.success(
                 f"[WEIGHTS] Posted weight set with {len(uids)} UIDs and "
                 f"{len(items)} commit result items"

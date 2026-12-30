@@ -92,6 +92,7 @@ repos:
         name: "🐍 name-tests-test - Ensure test files are named correctly"
         files: ^tests/.*\.pyi?$
         args: ["--pytest-test-first"]
+        exclude: ^(tests/fakes.py)$
 
   # --- Security checks ---
   - repo: https://github.com/gitleaks/gitleaks
