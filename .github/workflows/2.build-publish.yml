@@ -17,6 +17,8 @@ env:
 jobs:
   build_publish:
     name: Build and Publish
+    # `completed` also fires for a failed bump (e.g. failing tests), which must not be published:
+    if: ${{ github.event_name == 'push' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read

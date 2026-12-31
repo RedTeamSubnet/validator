@@ -21,6 +21,11 @@ if [ ! -f ./scripts/sync-versions.sh ]; then
 	echo "[ERROR]: 'sync-versions.sh' script not found!" >&2
 	exit 1
 fi
+
+if [ ! -f ./scripts/test.sh ]; then
+	echo "[ERROR]: 'test.sh' script not found!" >&2
+	exit 1
+fi
 ## --- Base --- ##
 
 
@@ -107,6 +112,12 @@ fi
 ## --- Main --- ##
 main()
 {
+	# All tests must pass before anything is changed:
+	if ! ./scripts/test.sh; then
+		echo "[ERROR]: Tests failed, version is not bumped!" >&2
+		exit 2
+	fi
+
 	echo "[INFO]: Checking current version..."
 	local _current_version
 	_current_version="$(./scripts/get-version.sh)"

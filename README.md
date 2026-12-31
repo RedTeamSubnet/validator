@@ -143,6 +143,36 @@ Logs are printed to the console (`docker compose logs -f`). Logs of level `INFO`
 
 Sending runs in the background and does not affect weight setting. To turn it off, set `RT_VALIDATOR_LOG_SHIPPING_ENABLED=false`. To change the console log level, set `RT_BT_LOGGING_LEVEL`.
 
+## 💻 Development
+
+### Setup
+
+Python 3.11 is recommended (same as the Docker image and CI). The pre-commit git hook is **required**: it checks every commit.
+
+```sh
+# Install dev dependencies (tests, pyright and pre-commit):
+python -m pip install -r ./requirements/requirements.dev.txt
+
+# Install the pre-commit git hook (once per clone):
+make install-hooks
+# Or:
+./scripts/pre-commit.sh --install
+```
+
+Commit with this Python environment activated, because the `pyright` hook needs the installed dependencies.
+
+### Checks
+
+```sh
+# Run pre-commit on all files:
+make pre-commit
+
+# Run tests:
+make test
+```
+
+Pull requests to `main` and `dev` run both checks. Version bumps run the tests first and stop if any of them fails.
+
 ## 📚 Documentation
 
 - <https://docs.theredteam.io>
